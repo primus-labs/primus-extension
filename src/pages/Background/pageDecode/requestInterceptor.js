@@ -68,6 +68,11 @@ import {
   tryCheckCapcutCreationEmptyEntriesTarget,
 } from './specialTemplates/capcutCreationEmptyEntries';
 import {
+  matches as matchesVeedVideoCountTemplate,
+  shouldPatchVeedListAssetLibraryRequest,
+  patchVeedListAssetLibraryBody,
+} from './specialTemplates/specialTemplateVeedVideoCount.js';
+import {
   tryApplyJumpConfigFromResponse,
   tryJumpConfigStandaloneIntercept,
   tryJumpConfigPresenceStep,
@@ -431,13 +436,20 @@ export async function checkSDKTargetRequest(requestId, templateRequestUrl) {
       hasNeedUpdateRequests && hasQueryParams
         ? mergeQueryParamsIntoUrl(baseRequestUrl, updateParams.queryParams)
         : baseRequestUrl;
-    const mergedBody =
+    let mergedBody =
       hasNeedUpdateRequests && hasBodyParams
         ? mergeBodyParams(
             requestsMap[matchRequestId].body,
             updateParams.bodyParams
           )
         : requestsMap[matchRequestId].body;
+
+    if (
+      matchesVeedVideoCountTemplate(activeTemplate) &&
+      shouldPatchVeedListAssetLibraryRequest(mergedUrl, mergedBody)
+    ) {
+      mergedBody = patchVeedListAssetLibraryBody(mergedBody);
+    }
 
     let matchRequestUrlResult;
     let isTargetUrl = false;

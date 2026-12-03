@@ -30,6 +30,7 @@ import { getPatchedFormatParamsForSpecialTemplateReputationPhala } from './speci
 import { tryPatchFormatResponseJsonPathsForTemplate } from './specialTemplates/templateJsonPathHooks';
 import { tryPatchAlgorithmParamsForHailuoCreationEmptyFeeds } from './specialTemplates/hailuoCreationEmptyFeeds';
 import { tryPatchAlgorithmParamsForCapcutCreationEmptyEntries } from './specialTemplates/capcutCreationEmptyEntries';
+import { patchVeedFormatRequestsForAlgorithm } from './specialTemplates/specialTemplateVeedVideoCount.js';
 export async function formatAlgorithmParamsFn() {
   const pageDecodeState = getPageDecodeState();
   const { state } = pageDecodeState;
@@ -174,6 +175,8 @@ export async function formatAlgorithmParamsFn() {
   );
 
   const formatResponse = JSON.parse(JSON.stringify(responses));
+  patchVeedFormatRequestsForAlgorithm(formatRequests, activeTemplate);
+
   for (const fr of formatRequests) {
     if (fr.headers) {
       fr.headers = sanitizeRequestHeaders(fr.headers);
