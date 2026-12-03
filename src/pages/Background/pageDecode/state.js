@@ -6,6 +6,7 @@
 import { sanitizeRequestHeaders } from '../utils/utils.js';
 import { resetPolymarketProfileGate } from './specialTemplates/specialTemplatePnlPolymarket.js';
 import { resetHyperliquidJoinFlow } from './specialTemplates/specialTemplatePnlHyperliquid.js';
+import { resetAsterReferralUrlCorrection } from './specialTemplates/specialTemplateAsterPnl.js';
 import { resetHailuoCreationEmptyFeedsMode } from './specialTemplates/hailuoCreationEmptyFeeds';
 import { resetCapcutCreationEmptyEntriesMode } from './specialTemplates/capcutCreationEmptyEntries';
 export const DEFAULT_PRE_ATTEST_PROMPT_V2 = [
@@ -195,6 +196,7 @@ export function createPageDecodeState() {
     state.pageDecodeReadyUiNotified = false;
     resetPolymarketProfileGate(state);
     resetHyperliquidJoinFlow(state);
+    resetAsterReferralUrlCorrection(state);
     resetHailuoCreationEmptyFeedsMode(state);
     resetCapcutCreationEmptyEntriesMode(state);
   }

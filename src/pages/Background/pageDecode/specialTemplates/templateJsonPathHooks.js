@@ -1,3 +1,4 @@
+import * as asterPnl from './specialTemplateAsterPnl.js';
 import * as cursorDashboard from './specialTemplateCursorDashboard.js';
 import {
   getJsonPathEvaluationOptionsForTemplate as getPnlJsonPathOptions,
@@ -5,6 +6,18 @@ import {
 } from './pageDecodePnlHooks.js';
 import { patchCursorDashboardFormatResponse } from './cursorDashboard/patchCursorDashboardFormatResponse.js';
 import { patchFormatResponseJsonPathsForTemplateFieldTruncate } from '../jsonPathEvaluation/patchTemplateFieldTruncate.js';
+
+/**
+ * @param {{ attTemplateID?: string; templateId?: string; id?: string } | null | undefined} activeTemplate
+ * @returns {boolean}
+ */
+function shouldPatchFormatResponseJsonPathsForTemplateFieldTruncate(
+  activeTemplate
+) {
+  return (
+    cursorDashboard.matches(activeTemplate) || asterPnl.matches(activeTemplate)
+  );
+}
 
 /** @typedef {{ truncateAtEmptyArray?: boolean; truncateUnreachable?: boolean }} JsonPathEvaluationOptions */
 
@@ -43,20 +56,22 @@ export function tryPatchFormatResponseJsonPathsForTemplate(
     activeTemplate,
     requestsMap
   );
-  if (!cursorDashboard.matches(activeTemplate)) {
-    return;
-  }
   const templateRequests = activeTemplate?.datasourceTemplate?.requests;
-  patchCursorDashboardFormatResponse(
-    formatResponse,
-    requestsMap,
-    templateRequests
-  );
-  patchFormatResponseJsonPathsForTemplateFieldTruncate(
-    formatResponse,
-    requestsMap,
-    templateRequests
-  );
+  if (cursorDashboard.matches(activeTemplate)) {
+    patchCursorDashboardFormatResponse(
+      formatResponse,
+      requestsMap,
+      templateRequests
+    );
+  }
+  if (shouldPatchFormatResponseJsonPathsForTemplateFieldTruncate(activeTemplate)) {
+    patchFormatResponseJsonPathsForTemplateFieldTruncate(
+      formatResponse,
+      requestsMap,
+      templateRequests
+    );
+  }
 }
 
 export { TEMPLATE_ID as TEMPLATE_ID_CURSOR_DASHBOARD } from './specialTemplateCursorDashboard.js';
+export { TEMPLATE_ID as TEMPLATE_ID_ASTER_PNL } from './specialTemplateAsterPnl.js';

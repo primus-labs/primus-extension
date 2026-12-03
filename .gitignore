@@ -31,3 +31,4 @@ secrets.*.js
 
 sync-client-plugin.sh
 /myDocs
+.AGENTS.md

@@ -46,6 +46,10 @@ import {
   isHyperliquidTradePageUrl,
 } from './specialTemplates/specialTemplatePnlHyperliquid.js';
 import {
+  matches as matchesAsterPnlTemplate,
+  maybeCorrectAsterReferralUrl,
+} from './specialTemplates/specialTemplateAsterPnl.js';
+import {
   matches as matchesPolymarketPnlTemplate,
   onPolymarketLoginFormSeen,
   isPolymarketFormProbeActive,
@@ -248,6 +252,12 @@ export async function pageDecodeMsgListener(
           state.dataSourcePageTabId
         );
       }
+      if (matchesAsterPnlTemplate(state.activeTemplate)) {
+        await maybeCorrectAsterReferralUrl(
+          state,
+          state.dataSourcePageTabId
+        );
+      }
       if (
         matchesHyperliquidPnlTemplate(state.activeTemplate) &&
         !shouldSkipInitialReloadForJumpTo(state.activeTemplate.jumpTo)
@@ -298,6 +308,16 @@ export async function pageDecodeMsgListener(
           ).catch((e) => {
             console.warn('hyperliquidPnl: join URL correction on update', e);
           });
+        }
+        if (
+          changeInfo.url &&
+          matchesAsterPnlTemplate(state.activeTemplate)
+        ) {
+          maybeCorrectAsterReferralUrl(state, tabId, changeInfo.url).catch(
+            (e) => {
+              console.warn('asterPnl: referral URL correction on update', e);
+            }
+          );
         }
         if (!shouldInjectPageDecodeOnTabUpdate(changeInfo)) {
           return;

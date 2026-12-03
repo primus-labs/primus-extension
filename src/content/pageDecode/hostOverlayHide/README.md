@@ -8,6 +8,7 @@ While attestation runs on the data-source tab, hide `#pado-extension-content` wh
 |-------------|--------|
 | `b67a9894-f3b3-4fd2-ba32-0097e83d4514` (Hailuo) | Visible `section` with a class token containing `fixed` |
 | `ed1c4ded-665e-41d3-a192-076f16e8d4e5` (Dreamina) | Visible `div` whose classes (combined) contain `modal`, `center`, and `zoomModal-enter-done` |
+| `8fdce361-34ee-4e95-94dc-6fd939c7a84c` (Aster PnL) | Visible `[role="dialog"]` with `dialog-content` + `bg-ds-dialog`, `data-state` not `closed`, excluding invite-code overlay (`aria-label="Enter your invite code"`) |
 
 Visibility: connected, non-zero size, `display`/`visibility`/`pointer-events` not hiding interaction.
 

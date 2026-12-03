@@ -102,7 +102,14 @@ export function startHostOverlayHidePoll(templateParams, hiddenChangeHandler) {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ['class', 'style', 'hidden', 'aria-hidden'],
+      attributeFilter: [
+        'class',
+        'style',
+        'hidden',
+        'aria-hidden',
+        'data-state',
+        'aria-label',
+      ],
     });
   }
 
