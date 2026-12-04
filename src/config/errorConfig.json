@@ -48,8 +48,8 @@
     "extension": "Request timed out"
   },
   "00019": {
-    "sdk": "",
-    "extension": ""
+    "sdk": "Backend service issue. Contact Primus Team for assistance.",
+    "extension": "Backend service issue"
   },
   "01000": {
     "sdk": "Attestation timed out.",
