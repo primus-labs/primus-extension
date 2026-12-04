@@ -55,6 +55,11 @@ import { getSdkAttestationSession } from '../padoZKAttestationJSSDK/sessionStora
 import { formatAlgorithmParamsFn } from './templateMatcher';
 import { sendMsgToDataSourcePage } from './sdkBridge';
 import { resolveJsonPathForValidation } from '../padoZKAttestationJSSDK/buildAggregateSubcondition.js';
+import {
+  findFirstFailedValidationDetail,
+  recordSlotAttempt,
+  resolveCaptureSlotIndex,
+} from './attestationEventReportExt.js';
 import { trySendSecondRequestWithFirstHeaders } from './specialTemplates/specialTemplateSendSecondRequest';
 import { getJsonPathEvaluationOptionsForTemplate } from './specialTemplates/templateJsonPathHooks';
 import {
@@ -456,6 +461,21 @@ export async function checkSDKTargetRequest(requestId, templateRequestUrl) {
     let negativeIndexCheckFailed = false;
     let fetchedContentType = '';
     let fetchedResponseUrl = '';
+    /** @type {{ replayError?: string, httpStatus?: number } | null} */
+    let replayFailureMeta = null;
+
+    const recordReplayFailureIfAny = () => {
+      if (!replayFailureMeta) return;
+      const captureSlotIndex = resolveCaptureSlotIndex(requests, thisRequestUrlIdx);
+      if (captureSlotIndex < 0) return;
+      recordSlotAttempt({
+        slotIndex: captureSlotIndex,
+        templateRequestUrl: url,
+        outcome: 'replay_failed',
+        capturedUrl: effectiveRequestUrl || requestsMap[matchRequestId]?.url,
+        ...replayFailureMeta,
+      });
+    };
 
     const rejectNegativeIndexCondition = async () => {
       await handleAttestationError(
@@ -559,7 +579,9 @@ export async function checkSDKTargetRequest(requestId, templateRequestUrl) {
           });
           break;
         }
+        replayFailureMeta = { replayError: 'fetch_failed' };
         storeInRequestsMap(matchRequestId, { isTarget: 2 });
+        recordReplayFailureIfAny();
         continue;
       }
       if (matchRequestUrlResult) {
@@ -590,19 +612,23 @@ export async function checkSDKTargetRequest(requestId, templateRequestUrl) {
         }
       }
     } else {
-      const fetchForValidation = isStreamRequest
-        ? fetchRequestDataForStreamTemplateValidation
-        : fetchRequestDataForTemplateValidation;
-      const fetched = await fetchForValidation({
+      const fetchParams = {
         ...requestsMap[matchRequestId],
         header: requestsMap[matchRequestId].headers,
         url: urlForFetch,
         body: mergedBody,
-      });
+      };
+      const fetched = isStreamRequest
+        ? await fetchRequestDataForStreamTemplateValidation(fetchParams)
+        : await fetchRequestDataForTemplateValidation(fetchParams, (meta) => {
+            replayFailureMeta = meta;
+          });
       if (fetched) {
         matchRequestUrlResult = fetched.data;
         fetchedContentType = fetched.contentType;
         fetchedResponseUrl = fetched.finalUrl;
+      } else if (!replayFailureMeta) {
+        replayFailureMeta = { replayError: 'fetch_failed' };
       }
     }
 
@@ -625,6 +651,7 @@ export async function checkSDKTargetRequest(requestId, templateRequestUrl) {
           });
         }
         storeInRequestsMap(matchRequestId, { isTarget: 2 });
+        recordReplayFailureIfAny();
         continue;
       }
       if (shouldValidateReplayOnly) {
@@ -637,6 +664,7 @@ export async function checkSDKTargetRequest(requestId, templateRequestUrl) {
           break;
         }
         storeInRequestsMap(matchRequestId, { isTarget: 2 });
+        recordReplayFailureIfAny();
         continue;
       }
 
@@ -926,6 +954,47 @@ export async function checkSDKTargetRequest(requestId, templateRequestUrl) {
         });
       }
       storeInRequestsMap(matchRequestId, { isTarget: 2 });
+      const captureSlotIndex = resolveCaptureSlotIndex(requests, thisRequestUrlIdx);
+      if (captureSlotIndex >= 0) {
+        const capturedUrl =
+          effectiveRequestUrl ||
+          fetchedResponseUrl ||
+          requestsMap[matchRequestId]?.url;
+        if (
+          isTargetUrl === false &&
+          matchRequestUrlResult != null &&
+          !replayFailureMeta
+        ) {
+          recordSlotAttempt({
+            slotIndex: captureSlotIndex,
+            templateRequestUrl: url,
+            outcome: 'validate_failed',
+            capturedUrl,
+            ...findFirstFailedValidationDetail(
+              jsonPathArr,
+              matchRequestUrlResult,
+              mergedBody,
+              jsonPathEvaluationOptions
+            ),
+          });
+        } else if (replayFailureMeta) {
+          recordSlotAttempt({
+            slotIndex: captureSlotIndex,
+            templateRequestUrl: url,
+            outcome: 'replay_failed',
+            capturedUrl,
+            ...replayFailureMeta,
+          });
+        } else if (matchRequestUrlResult == null) {
+          recordSlotAttempt({
+            slotIndex: captureSlotIndex,
+            templateRequestUrl: url,
+            outcome: 'replay_failed',
+            capturedUrl,
+            replayError: 'fetch_failed',
+          });
+        }
+      }
     }
   }
 }

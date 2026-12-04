@@ -35,7 +35,10 @@ export const SDK_ATTESTATION_PRESET_STORAGE_KEYS = [
 ];
 
 export const SDK_ATTESTATION_RESULT_CACHE_KEYS = [
+  'getAttestationRes',
+  'getAttestationResCount',
   'getAttestationResultRes',
+  'getAttestationResultResCount',
   'attestationLogInQuery',
 ];
 

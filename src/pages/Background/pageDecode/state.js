@@ -9,6 +9,7 @@ import { resetHyperliquidJoinFlow } from './specialTemplates/specialTemplatePnlH
 import { resetAsterReferralUrlCorrection } from './specialTemplates/specialTemplateAsterPnl.js';
 import { resetHailuoCreationEmptyFeedsMode } from './specialTemplates/hailuoCreationEmptyFeeds';
 import { resetCapcutCreationEmptyEntriesMode } from './specialTemplates/capcutCreationEmptyEntries';
+import { resetPageDecodeSlotAttempts } from './attestationEventReportExt.js';
 export const DEFAULT_PRE_ATTEST_PROMPT_V2 = [
   {
     text: ['Processing request...'],
@@ -199,6 +200,7 @@ export function createPageDecodeState() {
     resetAsterReferralUrlCorrection(state);
     resetHailuoCreationEmptyFeedsMode(state);
     resetCapcutCreationEmptyEntriesMode(state);
+    resetPageDecodeSlotAttempts();
   }
 
   function removeFromRequestsMap(requestId) {

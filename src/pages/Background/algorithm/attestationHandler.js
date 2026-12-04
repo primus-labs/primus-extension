@@ -23,6 +23,11 @@ import {
   teardownSdkAttestationRuntimeStateForRequest,
 } from '../padoZKAttestationJSSDK/sessionStorage.js';
 import { createTabMessageSender } from '../utils/msgTransfer.js';
+import {
+  recordGetAttestationResCallback,
+  recordGetAttestationResultResCallback,
+} from '../pageDecode/attestationAlgorithmTelemetry.js';
+import { attachEventReportExtToErrorData } from '../pageDecode/attestationEventReportExt.js';
 
 const HAS_GET_TWITTER_SCREEN_NAME = false;
 
@@ -76,6 +81,8 @@ export async function handleGetAttestation(
   const { retcode, isUserClick } = parsed;
   if (isUserClick !== 'true') return;
 
+  await recordGetAttestationResCallback(message.res);
+
   const sendToSdk = createTabMessageSender(dappTabId);
   const { configMap } = await safeStorageGet(['configMap']);
   const noteV2Map = resolveNoteV2MapFromConfigParsed(safeJsonParse(configMap));
@@ -88,10 +95,17 @@ export async function handleGetAttestation(
   };
   let result = retcode === '0';
 
+  const resParams = { result };
   if (!result) {
     const tipCode = retcode === '2' ? '00001' : '00000';
     msgObj.desc = getNoteV2Sdk(noteV2Map, tipCode, initDescFallback);
     msgObj.sourcePageTip = getNoteV2Extension(noteV2Map, tipCode, '');
+
+    resParams.errorData = await attachEventReportExtToErrorData({
+      desc: msgObj.desc,
+      code: tipCode,
+      data: parsed,
+    });
 
     await teardownSdkAttestationRuntimeStateForRequest(requestId, {
       onCleared: async () => {
@@ -112,15 +126,6 @@ export async function handleGetAttestation(
         });
       },
     });
-  }
-
-  const resParams = { result };
-  if (!result) {
-    resParams.errorData = {
-      desc: msgObj.desc,
-      code: retcode === '2' ? '00001' : '00000',
-      data: parsed,
-    };
   }
   console.log(
     'send getAttestationRes msg to dappTab',
@@ -183,7 +188,7 @@ export async function handleGetAttestationResult(
     console.log('ignore mismatched getAttestationResult', content.requestid);
     return;
   }
-  await safeStorageSet({ getAttestationResultRes: message.res });
+  await recordGetAttestationResultResCallback(message.res);
   const extendedParamsObj = activeAttestationParams?.extendedParams
     ? (safeJsonParse(activeAttestationParams.extendedParams, {}) || {})
     : {};
@@ -261,19 +266,8 @@ export async function handleGetAttestationResult(
           showTip
         );
       } else {
-        if (!content?.signature && content?.encodedData) {
-          errorCode = '00103';
-          msgObj.desc = getNoteV2Sdk(noteV2Map, errorCode, '');
-          msgObj.sourcePageTip = getNoteV2Extension(
-            noteV2Map,
-            errorCode,
-            ''
-          );
-        } else if (
-          activeAttestationParams?.verificationContent === 'Assets Proof' &&
-          activeAttestationParams?.dataSourceId === 'binance'
-        ) {
-          errorCode = '00102';
+        if ( content?.extraData?.includes('error') || content?.encodedData?.includes('error')){
+          errorCode = '00019';
           msgObj.desc = getNoteV2Sdk(noteV2Map, errorCode, '');
           msgObj.sourcePageTip = getNoteV2Extension(
             noteV2Map,
@@ -291,6 +285,14 @@ export async function handleGetAttestationResult(
         }
       }
 
+      const resParams = {
+        result: false,
+        errorData: await attachEventReportExtToErrorData({
+          desc: msgObj.desc,
+          code: errorCode,
+          data: parsedRes,
+        }),
+      };
       await teardownSdkAttestationRuntimeStateForRequest(requestId, {
         onCleared: async () => {
           await pageDecodeMsgListener(
@@ -310,14 +312,6 @@ export async function handleGetAttestationResult(
           });
         },
       });
-      const resParams = {
-        result: false,
-        errorData: {
-          desc: msgObj.desc,
-          code: errorCode,
-          data: parsedRes,
-        },
-      };
       await sendToSdk({
         type: 'padoZKAttestationJSSDK',
         name: 'startAttestationRes',
@@ -356,6 +350,33 @@ export async function handleGetAttestationResult(
 
     const msgObj = getAttestTipForCode(tipKeyForMessage, noteV2Map);
 
+    let errorCodeOut;
+    /** @type {{ subCode?: string } | undefined} */
+    let errorDetailsOut;
+    if (missingAlgoErrCode) {
+      errorCodeOut = ERROR_UNKNOWN;
+      errorDetailsOut = { subCode: ERROR_UNKNOWN_SUB_ALGO_MISSING_ERRCODE };
+    } else if (normalizedAlgoCode === ERROR_UNKNOWN) {
+      errorCodeOut = ERROR_UNKNOWN;
+      errorDetailsOut = undefined;
+    } else {
+      errorCodeOut = resolvedCode;
+      errorDetailsOut = hasCompositeSub
+        ? { subCode: resolvedSubCode }
+        : undefined;
+    }
+
+    const resParams = {
+      result: false,
+      errorData: await attachEventReportExtToErrorData({
+        desc: msgObj.desc,
+        code: errorCodeOut,
+        data: parsedRes,
+        ...(errorDetailsOut ? { details: errorDetailsOut } : {}),
+      }),
+      reStartFlag: true,
+    };
+
     await teardownSdkAttestationRuntimeStateForRequest(requestId, {
       onCleared: async () => {
         await pageDecodeMsgListener(
@@ -375,33 +396,6 @@ export async function handleGetAttestationResult(
         });
       },
     });
-
-    let errorCodeOut;
-    /** @type {{ subCode?: string } | undefined} */
-    let errorDetailsOut;
-    if (missingAlgoErrCode) {
-      errorCodeOut = ERROR_UNKNOWN;
-      errorDetailsOut = { subCode: ERROR_UNKNOWN_SUB_ALGO_MISSING_ERRCODE };
-    } else if (normalizedAlgoCode === ERROR_UNKNOWN) {
-      errorCodeOut = ERROR_UNKNOWN;
-      errorDetailsOut = undefined;
-    } else {
-      errorCodeOut = resolvedCode;
-      errorDetailsOut = hasCompositeSub
-        ? { subCode: resolvedSubCode }
-        : undefined;
-    }
-
-    const resParams = {
-      result: false,
-      errorData: {
-        desc: msgObj.desc,
-        code: errorCodeOut,
-        data: parsedRes,
-        ...(errorDetailsOut ? { details: errorDetailsOut } : {}),
-      },
-      reStartFlag: true,
-    };
     await sendToSdk({
       type: 'padoZKAttestationJSSDK',
       name: 'startAttestationRes',

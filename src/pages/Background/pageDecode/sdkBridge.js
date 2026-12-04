@@ -12,6 +12,7 @@ import {
   teardownSdkAttestationRuntimeStateForRequest,
 } from '../padoZKAttestationJSSDK/sessionStorage.js';
 import { captureSdkTabMessageSender, createTabMessageSender } from '../utils/msgTransfer.js';
+import { buildEventReportExt } from './attestationEventReportExt.js';
 
 const CLIENTTYPE = '@primuslabs/extension';
 
@@ -97,6 +98,7 @@ export async function handleDataSourcePageDialogTimeout(
       detail: { code: '00014', desc: '' },
     },
   };
+  const eventReportExt = await buildEventReportExt({ code: '00014' });
   const teardown = await handleAttestationError(
     {
       desc: 'The process did not respond within 2 minutes. Please try again later.',
@@ -126,11 +128,9 @@ export async function handleDataSourcePageDialogTimeout(
   const { state } = getPageDecodeState();
 
   const eventReportFn = async (rawData) => {
-    if (activeRequestAttestation) {
-      Object.assign(rawData, {
-        ext: { ...rawData.ext, getAttestationResultRes },
-      });
-    }
+    Object.assign(rawData, {
+      ext: { ...rawData.ext, ...eventReportExt },
+    });
     if (!getAttestationResultRes) {
       await eventReportGenerateFn(rawData);
     }

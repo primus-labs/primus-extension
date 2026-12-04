@@ -5,6 +5,7 @@ import { customFetch2, customFetch2WithMeta } from '../utils/request';
 import { teardownSdkAttestationRuntimeStateForRequest } from '../padoZKAttestationJSSDK/sessionStorage.js';
 import { createTabMessageSender } from '../utils/msgTransfer.js';
 import { getPageDecodeState } from './state';
+import { attachEventReportExtToErrorData } from './attestationEventReportExt.js';
 import {
   evaluateFieldRangeAny,
   isRangeOperator,
@@ -36,13 +37,29 @@ export const fetchRequestData = async (params) => {
   }
 };
 
+/**
+ * @param {unknown} error
+ * @returns {{ replayError: string, httpStatus?: number }}
+ */
+export function readReplayFailureMeta(error) {
+  const replayError = error?.message || String(error);
+  const statusMatch = /status:\s*(\d+)/i.exec(replayError);
+  return {
+    replayError,
+    ...(statusMatch ? { httpStatus: Number(statusMatch[1]) } : {}),
+  };
+}
+
 /** Re-send captured request and return body + Content-Type (for template validation routing). */
-export async function fetchRequestDataForTemplateValidation(params) {
+export async function fetchRequestDataForTemplateValidation(params, onReplayError) {
   try {
     const { ...requestParams } = params;
     return await customFetch2WithMeta(requestParams);
   } catch (e) {
     console.log('fetchRequestDataForTemplateValidation error', e);
+    if (typeof onReplayError === 'function') {
+      onReplayError(readReplayFailureMeta(e));
+    }
     return null;
   }
 }
@@ -161,6 +178,8 @@ export const fetchHtmlContent = async (params) => {
 
 /** Send attestation error to dapp tab and optionally remove storage / close data source tab. */
 export const handleAttestationError = async (errorData, dataSourcePageTabId, options = {}) => {
+  const errorDataWithExt = await attachEventReportExtToErrorData(errorData);
+
   const teardown = await teardownSdkAttestationRuntimeStateForRequest(
     options.requestId,
     {
@@ -170,10 +189,9 @@ export const handleAttestationError = async (errorData, dataSourcePageTabId, opt
     }
   );
   if (!teardown.cleared) return null;
-
   let resParams = {
     result: false,
-    errorData,
+    errorData: errorDataWithExt,
   };
   const sendToSdk = createTabMessageSender(teardown.session?.ownerTabId);
   await sendToSdk({

@@ -47,6 +47,10 @@
     "sdk": "The verification process timed out due to a connection interruption. Please try again later.",
     "extension": "Request timed out"
   },
+  "00019": {
+    "sdk": "",
+    "extension": ""
+  },
   "01000": {
     "sdk": "Attestation timed out.",
     "extension": "Mobile only"
