@@ -101,11 +101,14 @@ export async function handleGetAttestation(
     msgObj.desc = getNoteV2Sdk(noteV2Map, tipCode, initDescFallback);
     msgObj.sourcePageTip = getNoteV2Extension(noteV2Map, tipCode, '');
 
-    resParams.errorData = await attachEventReportExtToErrorData({
-      desc: msgObj.desc,
-      code: tipCode,
-      data: parsed,
-    });
+    resParams.errorData = await attachEventReportExtToErrorData(
+      {
+        desc: msgObj.desc,
+        code: tipCode,
+        data: parsed,
+      },
+      { requestId }
+    );
 
     await teardownSdkAttestationRuntimeStateForRequest(requestId, {
       onCleared: async () => {
@@ -287,11 +290,14 @@ export async function handleGetAttestationResult(
 
       const resParams = {
         result: false,
-        errorData: await attachEventReportExtToErrorData({
-          desc: msgObj.desc,
-          code: errorCode,
-          data: parsedRes,
-        }),
+        errorData: await attachEventReportExtToErrorData(
+          {
+            desc: msgObj.desc,
+            code: errorCode,
+            data: parsedRes,
+          },
+          { requestId }
+        ),
       };
       await teardownSdkAttestationRuntimeStateForRequest(requestId, {
         onCleared: async () => {
@@ -368,12 +374,15 @@ export async function handleGetAttestationResult(
 
     const resParams = {
       result: false,
-      errorData: await attachEventReportExtToErrorData({
-        desc: msgObj.desc,
-        code: errorCodeOut,
-        data: parsedRes,
-        ...(errorDetailsOut ? { details: errorDetailsOut } : {}),
-      }),
+      errorData: await attachEventReportExtToErrorData(
+        {
+          desc: msgObj.desc,
+          code: errorCodeOut,
+          data: parsedRes,
+          ...(errorDetailsOut ? { details: errorDetailsOut } : {}),
+        },
+        { requestId }
+      ),
       reStartFlag: true,
     };
 

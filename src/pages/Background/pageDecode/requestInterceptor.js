@@ -112,7 +112,10 @@ import {
   isLinkedInNomadProfileCaptureUrl,
   isLinkedInProfileUrlEquivalent,
 } from './specialTemplates/linkedinNomadValidation.js';
-import { notifyPageDecodeReadyUi } from './pageDecodeReadyUiNotify.js';
+import {
+  notifyPageDecodeReadyUi,
+  schedulePageDecodeReadyUiRetry,
+} from './pageDecodeReadyUiNotify.js';
 import {
   canFinalizePageDecodeReady,
   shouldIgnorePageDecodeWebRequest,
@@ -1057,6 +1060,9 @@ export async function finalizeWebRequestReady(state) {
     }
   }
   await notifyPageDecodeReadyUi(state);
+  if (!state.pageDecodeReadyUiNotified) {
+    schedulePageDecodeReadyUiRetry(state);
+  }
   if (matchesGoogleEmailTemplate(state.activeTemplate)) {
     logGoogleEmail('finalizeWebRequestReady', {
       dataSourcePageTabId: state.dataSourcePageTabId,
@@ -1618,5 +1624,8 @@ export async function beginPageDecodeAttestation(state) {
   });
 
   await notifyPageDecodeReadyUi(state, { force: true });
+  if (!state.pageDecodeReadyUiNotified) {
+    schedulePageDecodeReadyUiRetry(state);
+  }
   return true;
 }

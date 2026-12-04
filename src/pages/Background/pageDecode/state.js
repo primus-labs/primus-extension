@@ -76,6 +76,9 @@ export function createPageDecodeState() {
     linkedinNomadUiNotified: false,
     /** All templates: content UI sync after capture (post-inject / missed webRequestIsReady). */
     pageDecodeReadyUiNotified: false,
+    /** Long-running pageDecodeReadyUiSync backoff (see pageDecodeReadyUiNotify.js). */
+    pageDecodeReadyUiRetryTimer: null,
+    pageDecodeReadyUiRetryLoopActive: false,
     /** Hailuo creation (b67a9894): empty feeds → identity lookup proof */
     hailuoCreationEmptyFeedsMode: false,
     hailuoIdentityLookupRequestId: null,
@@ -153,6 +156,14 @@ export function createPageDecodeState() {
     }
   }
 
+  function clearPageDecodeReadyUiRetryTimer() {
+    if (state.pageDecodeReadyUiRetryTimer != null) {
+      clearTimeout(state.pageDecodeReadyUiRetryTimer);
+      state.pageDecodeReadyUiRetryTimer = null;
+    }
+    state.pageDecodeReadyUiRetryLoopActive = false;
+  }
+
   function removeTabLifecycleListeners() {
     clearInjectDebounceTimer();
     if (typeof chrome !== 'undefined' && chrome?.tabs?.onUpdated && state.tabUpdatedListener) {
@@ -166,6 +177,7 @@ export function createPageDecodeState() {
   }
 
   function reset() {
+    clearPageDecodeReadyUiRetryTimer();
     removeTabLifecycleListeners();
     state.dataSourcePageTabId = null;
     state.activeTemplate = {};

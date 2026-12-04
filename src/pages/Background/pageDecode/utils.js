@@ -178,7 +178,9 @@ export const fetchHtmlContent = async (params) => {
 
 /** Send attestation error to dapp tab and optionally remove storage / close data source tab. */
 export const handleAttestationError = async (errorData, dataSourcePageTabId, options = {}) => {
-  const errorDataWithExt = await attachEventReportExtToErrorData(errorData);
+  const errorDataWithExt = await attachEventReportExtToErrorData(errorData, {
+    requestId: options.requestId,
+  });
 
   const teardown = await teardownSdkAttestationRuntimeStateForRequest(
     options.requestId,

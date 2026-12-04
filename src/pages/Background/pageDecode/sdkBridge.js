@@ -98,7 +98,10 @@ export async function handleDataSourcePageDialogTimeout(
       detail: { code: '00014', desc: '' },
     },
   };
-  const eventReportExt = await buildEventReportExt({ code: '00014' });
+  const eventReportExt = await buildEventReportExt({
+    code: '00014',
+    requestId,
+  });
   const teardown = await handleAttestationError(
     {
       desc: 'The process did not respond within 2 minutes. Please try again later.',

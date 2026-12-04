@@ -1,4 +1,10 @@
+import {
+  SDK_ATTESTATION_PRESET_KEY,
+  SDK_START_ATTESTATION_LOCK_REQUEST_ID_KEY,
+} from '@/config/constants';
 import { safeStorageGet, safeStorageSet } from '@/utils/safeStorage';
+import { safeJsonParse } from '@/utils/utils';
+import { getPageDecodeState } from './state';
 
 export const STORAGE_KEY_GET_ATTESTATION_RES = 'getAttestationRes';
 export const STORAGE_KEY_GET_ATTESTATION_RES_COUNT = 'getAttestationResCount';
@@ -69,6 +75,66 @@ export async function recordGetAttestationResCallback(resString) {
 /**
  * @param {string} resString
  */
+/**
+ * @param {unknown} raw
+ * @returns {string}
+ */
+function readRequestIdFromActiveRequest(raw) {
+  if (raw == null || raw === '') {
+    return '';
+  }
+  const parsed =
+    typeof raw === 'object' && !Array.isArray(raw)
+      ? raw
+      : safeJsonParse(raw, null);
+  return typeof parsed?.requestid === 'string' ? parsed.requestid.trim() : '';
+}
+
+/**
+ * @param {{
+ *   requestId?: string;
+ *   state?: import('./state').PageDecodeState['state'];
+ * }} [options]
+ * @returns {Promise<string>}
+ */
+export async function resolveEventReportRequestId(options = {}) {
+  if (typeof options.requestId === 'string' && options.requestId.trim()) {
+    return options.requestId.trim();
+  }
+  const pageState = options.state ?? getPageDecodeState().state;
+  const fromTemplate = pageState?.activeTemplate?.requestid;
+  if (typeof fromTemplate === 'string' && fromTemplate.trim()) {
+    return fromTemplate.trim();
+  }
+
+  const storage = await safeStorageGet([
+    SDK_START_ATTESTATION_LOCK_REQUEST_ID_KEY,
+    'activeRequestAttestation',
+    SDK_ATTESTATION_PRESET_KEY,
+    'padoZKAttestationJSSDKAttestationPresetParams',
+  ]);
+  const lockRequestId = storage?.[SDK_START_ATTESTATION_LOCK_REQUEST_ID_KEY];
+  if (typeof lockRequestId === 'string' && lockRequestId.trim()) {
+    return lockRequestId.trim();
+  }
+  const fromActive = readRequestIdFromActiveRequest(
+    storage?.activeRequestAttestation
+  );
+  if (fromActive) {
+    return fromActive;
+  }
+  const preset =
+    storage?.[SDK_ATTESTATION_PRESET_KEY] ??
+    storage?.padoZKAttestationJSSDKAttestationPresetParams;
+  if (preset && typeof preset === 'object' && !Array.isArray(preset)) {
+    return typeof preset.requestid === 'string' ? preset.requestid.trim() : '';
+  }
+  const presetParsed = safeJsonParse(preset, null);
+  return typeof presetParsed?.requestid === 'string'
+    ? presetParsed.requestid.trim()
+    : '';
+}
+
 export async function recordGetAttestationResultResCallback(resString) {
   if (typeof resString !== 'string') {
     return;

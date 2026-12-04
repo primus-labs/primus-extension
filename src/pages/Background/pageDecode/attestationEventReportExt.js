@@ -5,7 +5,10 @@ import {
   validateResponseCondition,
 } from './utils';
 import { getPageDecodeState } from './state';
-import { readAlgorithmTelemetryFromStorage } from './attestationAlgorithmTelemetry.js';
+import {
+  readAlgorithmTelemetryFromStorage,
+  resolveEventReportRequestId,
+} from './attestationAlgorithmTelemetry.js';
 import {
   buildStepProgress,
   resetPageDecodeSlotAttempts,
@@ -23,13 +26,19 @@ export {
 };
 
 /**
- * @param {{ code?: string; state?: import('./state').PageDecodeState['state'] }} options
+ * @param {{
+ *   code?: string;
+ *   requestId?: string;
+ *   state?: import('./state').PageDecodeState['state'];
+ * }} options
  * @returns {Promise<Record<string, unknown>>}
  */
 export async function buildEventReportExt(options = {}) {
   const telemetry = await readAlgorithmTelemetryFromStorage();
+  const requestid = await resolveEventReportRequestId(options);
   /** @type {Record<string, unknown>} */
   const ext = {
+    requestid,
     getAttestationRes: telemetry.getAttestationRes,
     getAttestationResCount: telemetry.getAttestationResCount,
     getAttestationResultRes: telemetry.getAttestationResultRes,
@@ -48,7 +57,11 @@ export async function buildEventReportExt(options = {}) {
 
 /**
  * @param {Record<string, unknown>} errorData
- * @param {{ code?: string; state?: import('./state').PageDecodeState['state'] }} [options]
+ * @param {{
+ *   code?: string;
+ *   requestId?: string;
+ *   state?: import('./state').PageDecodeState['state'];
+ * }} [options]
  * @returns {Promise<Record<string, unknown>>}
  */
 export async function attachEventReportExtToErrorData(errorData, options = {}) {
@@ -60,6 +73,7 @@ export async function attachEventReportExtToErrorData(errorData, options = {}) {
     (typeof errorData.code === 'string' ? errorData.code : undefined);
   const eventReportExt = await buildEventReportExt({
     code,
+    requestId: options.requestId,
     state: options.state,
   });
   return {
