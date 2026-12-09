@@ -655,6 +655,7 @@ export async function onAsterGetRegisterInfoObserved(
       logAster30dPnl('registerInfoAwaitBind', {
         flow: summarizeAsterInvitedFlow(state),
       });
+      await adoptPendingAgentBind(state, navigateFn, options);
       return;
     }
     await tryCompleteAsterInvitedPortfolio(state, navigateFn);
@@ -669,34 +670,121 @@ export async function onAsterGetRegisterInfoObserved(
  * @param {() => Promise<void>} navigateFn
  * @param {{ fetchRequestData?: (params: object) => Promise<{ data?: unknown }> }} [options]
  */
+/**
+ * @param {object} state
+ * @param {{ url: string; method: string; captured?: { headers?: object; body?: unknown } }} ctx
+ */
+function stashPendingAgentBind(state, ctx) {
+  const flow = ensureFlow(state);
+  flow.agentBindPendingCtx = {
+    url: ctx.url,
+    method: ctx.method,
+    captured: ctx.captured ?? {},
+  };
+  logAster30dPnl('agentBindPending', {
+    url: ctx.url,
+    hasHeaders: !!ctx.captured?.headers,
+    flow: summarizeAsterInvitedFlow(state),
+  });
+}
+
+/**
+ * @param {object} state
+ * @returns {{ url: string; method: string; captured?: { headers?: object; body?: unknown } } | null}
+ */
+function takePendingAgentBindCtx(state) {
+  const flow = ensureFlow(state);
+  const pending = flow.agentBindPendingCtx;
+  delete flow.agentBindPendingCtx;
+  if (pending?.captured?.headers) {
+    return pending;
+  }
+  const requestsMap = state?.requestsMap;
+  if (!requestsMap || typeof requestsMap !== 'object') {
+    return null;
+  }
+  let found = null;
+  for (const entry of Object.values(requestsMap)) {
+    if (!entry || !isAgentBindPost(entry.method, entry.url)) {
+      continue;
+    }
+    if (!entry.headers) {
+      continue;
+    }
+    found = {
+      url: entry.url,
+      method: entry.method,
+      captured: { headers: entry.headers, body: entry.body },
+    };
+  }
+  return found;
+}
+
+/**
+ * @param {object} state
+ * @param {() => Promise<void>} navigateFn
+ * @param {{ fetchRequestData?: (params: object) => Promise<{ data?: unknown }> }} [options]
+ */
+async function adoptPendingAgentBind(state, navigateFn, options = {}) {
+  const flow = ensureFlow(state);
+  if (
+    flow.agentBindCompleted ||
+    flow.phase !== 'awaitAgentBind' ||
+    flow.isRecentlyRegistered !== true
+  ) {
+    return;
+  }
+  const pendingCtx = takePendingAgentBindCtx(state);
+  if (!pendingCtx) {
+    logAster30dPnl('agentBindAdoptSkipped', {
+      reason: 'noPendingCapture',
+      flow: summarizeAsterInvitedFlow(state),
+    });
+    return;
+  }
+  logAster30dPnl('agentBindAdopted', {
+    url: pendingCtx.url,
+    flow: summarizeAsterInvitedFlow(state),
+  });
+  await onAsterAgentBindObserved(state, pendingCtx, navigateFn, options);
+}
+
+/**
+ * @param {object} state
+ * @param {{ url: string; method: string; captured?: { headers?: object; body?: unknown } }} ctx
+ * @param {() => Promise<void>} navigateFn
+ * @param {{ fetchRequestData?: (params: object) => Promise<{ data?: unknown }> }} [options]
+ */
 export async function onAsterAgentBindObserved(
   state,
   ctx,
   navigateFn,
   options = {}
 ) {
-  if (!shouldTrackAsterInviteApis(state)) {
-    logAster30dPnl('agentBindIgnored', {
-      reason: 'notTrackingApis',
-      url: ctx.url,
-      flow: summarizeAsterInvitedFlow(state),
-    });
-    return;
-  }
-  const flow = ensureFlow(state);
-  if (
-    flow.phase !== 'awaitAgentBind' ||
-    flow.agentBindInFlight ||
-    flow.isRecentlyRegistered !== true
-  ) {
-    logAster30dPnl('agentBindSkipped', {
-      reason: 'wrongPhaseOrInFlight',
-      url: ctx.url,
-      flow: summarizeAsterInvitedFlow(state),
-    });
+  if (!matches(state?.activeTemplate)) {
     return;
   }
   if (!isAgentBindPost(ctx.method, ctx.url)) {
+    return;
+  }
+  const flow = ensureFlow(state);
+  if (flow.agentBindCompleted) {
+    return;
+  }
+  if (flow.agentBindInFlight) {
+    logAster30dPnl('agentBindSkipped', {
+      reason: 'inFlight',
+      url: ctx.url,
+      flow: summarizeAsterInvitedFlow(state),
+    });
+    return;
+  }
+  const readyToReplay =
+    shouldTrackAsterInviteApis(state) &&
+    flow.phase === 'awaitAgentBind' &&
+    flow.isRecentlyRegistered === true;
+  if (!readyToReplay) {
+    stashPendingAgentBind(state, ctx);
     return;
   }
   const captured = ctx.captured ?? {};

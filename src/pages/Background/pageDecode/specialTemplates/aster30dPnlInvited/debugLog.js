@@ -31,6 +31,7 @@ export function summarizeAsterInvitedFlow(state) {
     registerInfoPending: !!flow.registerInfoPendingCtx,
     isRecentlyRegistered: flow.isRecentlyRegistered,
     agentBindCompleted: flow.agentBindCompleted === true,
+    agentBindPending: !!flow.agentBindPendingCtx,
     invitedCheckInFlight: !!flow.invitedCheckInFlight,
     registerInfoInFlight: !!flow.registerInfoInFlight,
     agentBindInFlight: !!flow.agentBindInFlight,

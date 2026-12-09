@@ -423,14 +423,7 @@ function syncAsterInvitedGetStartedWait(response, templateParams) {
     stopAsterInvitedGetStartedWait();
     return;
   }
-  if (
-    response?.asterInvitedAwaitGetStarted === true ||
-    templateParams.asterInvitedAwaitGetStarted === true
-  ) {
-    startAsterInvitedGetStartedWait(templateParams);
-    return;
-  }
-  stopAsterInvitedGetStartedWait();
+  startAsterInvitedGetStartedWait(templateParams);
 }
 
 function syncHyperliquidJoinReferralWait(response, templateParams) {

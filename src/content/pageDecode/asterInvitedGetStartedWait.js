@@ -2,14 +2,26 @@ import {
   matches,
   isAsterDexUrl,
   findGetStartedSubmitButton,
+  getAsterTemplateBaseUrlPageKey,
+  isAsterGetStartedWatchPage,
+  shouldAutoClickGetStarted,
+  toAsterWatchPageKey,
 } from '@/pages/Background/pageDecode/specialTemplates/aster30dPnlInvited/index.js';
+import { hasVisibleAsterConnectFlowModal } from './hostOverlayHide/domDetect.js';
 
 const POLL_MS = 400;
-const MAX_ATTEMPTS = 150;
+const CLICK_COOLDOWN_MS = 800;
+const MAX_WATCH_MS = 180000;
 
 let pollTimeoutId = null;
-let autoClicked = false;
-let waitCompleted = false;
+let mutationObserver = null;
+let watchStartedAt = 0;
+let lastClickAt = 0;
+let ignoreMutationsUntil = 0;
+let pageUpdatedSinceClick = false;
+let reportedGetStarted = false;
+let landingPageKey = '';
+let lastSeenHref = '';
 let lastAttestationKey = '';
 
 /**
@@ -26,6 +38,19 @@ function attestationSessionKey(activeRequest) {
   return `${templateId}:${requestId}`;
 }
 
+function isOnWatchPage(activeRequest) {
+  return isAsterGetStartedWatchPage(
+    window.location.href,
+    activeRequest,
+    landingPageKey
+  );
+}
+
+function isOnTemplateBaseUrl(activeRequest) {
+  const baseKey = getAsterTemplateBaseUrlPageKey(activeRequest);
+  return !!baseKey && toAsterWatchPageKey(window.location.href) === baseKey;
+}
+
 function clearPollTimeout() {
   if (pollTimeoutId != null) {
     clearTimeout(pollTimeoutId);
@@ -33,21 +58,35 @@ function clearPollTimeout() {
   }
 }
 
+function disconnectMutationObserver() {
+  if (mutationObserver) {
+    mutationObserver.disconnect();
+    mutationObserver = null;
+  }
+}
+
 export function stopAsterInvitedGetStartedWait() {
   clearPollTimeout();
+  disconnectMutationObserver();
 }
 
 export function resetAsterInvitedGetStartedWaitState() {
-  waitCompleted = false;
-  autoClicked = false;
+  reportedGetStarted = false;
+  pageUpdatedSinceClick = false;
+  lastClickAt = 0;
+  ignoreMutationsUntil = 0;
+  watchStartedAt = 0;
+  landingPageKey = '';
+  lastSeenHref = '';
   lastAttestationKey = '';
   stopAsterInvitedGetStartedWait();
 }
 
 function reportGetStartedClicked() {
-  if (waitCompleted) return;
-  waitCompleted = true;
-  stopAsterInvitedGetStartedWait();
+  if (reportedGetStarted) {
+    return;
+  }
+  reportedGetStarted = true;
   try {
     console.log('[aster30dPnl]', 'contentGetStartedReported', {
       href: window.location.href,
@@ -81,14 +120,16 @@ function isButtonClickable(button) {
 
 /**
  * @param {HTMLButtonElement} button
+ * @param {'initial' | 'pageUpdate' | 'backToBaseUrl'} reason
  */
-function clickGetStartedButton(button) {
-  if (autoClicked) {
-    return;
+function clickGetStartedButton(button, reason) {
+  const now = Date.now();
+  if (now - lastClickAt < CLICK_COOLDOWN_MS) {
+    return false;
   }
-  autoClicked = true;
   try {
     console.log('[aster30dPnl]', 'contentGetStartedAutoClick', {
+      reason,
       href: window.location.href,
     });
   } catch {
@@ -100,14 +141,43 @@ function clickGetStartedButton(button) {
     }
     button.click();
   } catch {
-    autoClicked = false;
+    return false;
+  }
+  lastClickAt = now;
+  ignoreMutationsUntil = now + CLICK_COOLDOWN_MS;
+  pageUpdatedSinceClick = false;
+  reportGetStartedClicked();
+  return true;
+}
+
+function notePageUpdated() {
+  if (Date.now() < ignoreMutationsUntil) {
     return;
   }
-  reportGetStartedClicked();
+  pageUpdatedSinceClick = true;
+}
+
+function ensureMutationObserver() {
+  if (mutationObserver || typeof MutationObserver !== 'function') {
+    return;
+  }
+  const root = document.documentElement || document.body;
+  if (!root) {
+    return;
+  }
+  mutationObserver = new MutationObserver(() => {
+    notePageUpdated();
+  });
+  mutationObserver.observe(root, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+  });
 }
 
 /**
- * Poll for Aster Get Started submit button and click it once.
+ * Click Get Started on first paint, on every later page update without a host
+ * dialog, and again after referral correction lands on template baseUrl.
  * @param {object | null | undefined} activeRequest
  */
 export function startAsterInvitedGetStartedWait(activeRequest) {
@@ -130,33 +200,70 @@ export function startAsterInvitedGetStartedWait(activeRequest) {
     lastAttestationKey = sessionKey;
   }
 
-  if (waitCompleted || pollTimeoutId != null || autoClicked) {
+  if (!landingPageKey) {
+    landingPageKey = toAsterWatchPageKey(window.location.href);
+  }
+  if (!isOnWatchPage(activeRequest)) {
+    stopAsterInvitedGetStartedWait();
+    return;
+  }
+  if (pollTimeoutId != null) {
     return;
   }
 
-  let attempts = 0;
+  if (!watchStartedAt) {
+    watchStartedAt = Date.now();
+  }
+  if (!lastSeenHref) {
+    lastSeenHref = window.location.href;
+  }
+  ensureMutationObserver();
 
   const tick = () => {
     pollTimeoutId = null;
-    if (waitCompleted || autoClicked || !matches(activeRequest)) {
+    if (!matches(activeRequest) || activeRequest?.asterInvitedFlowCompleted) {
       stopAsterInvitedGetStartedWait();
       return;
     }
-    if (!isAsterDexUrl(window.location.href)) {
+    if (!isAsterDexUrl(window.location.href) || !isOnWatchPage(activeRequest)) {
       stopAsterInvitedGetStartedWait();
       return;
     }
+    if (Date.now() - watchStartedAt >= MAX_WATCH_MS) {
+      stopAsterInvitedGetStartedWait();
+      return;
+    }
+
+    const href = window.location.href;
+    const hrefChanged = href !== lastSeenHref;
+    if (hrefChanged) {
+      lastSeenHref = href;
+      pageUpdatedSinceClick = true;
+    }
+    const returnedToBaseUrl =
+      hrefChanged && isOnTemplateBaseUrl(activeRequest);
 
     const button = findGetStartedSubmitButton(document);
-    if (button && isButtonClickable(button)) {
-      clickGetStartedButton(button);
-      return;
+    const isFirstClick = lastClickAt === 0;
+    const hasVisibleHostDialog = hasVisibleAsterConnectFlowModal(document);
+    if (
+      shouldAutoClickGetStarted({
+        isFirstClick,
+        pageUpdatedSinceClick,
+        returnedToBaseUrl,
+        stillOnLandingPage: true,
+        hasVisibleHostDialog,
+        hasClickableButton: !!(button && isButtonClickable(button)),
+      })
+    ) {
+      const reason = isFirstClick
+        ? 'initial'
+        : returnedToBaseUrl
+          ? 'backToBaseUrl'
+          : 'pageUpdate';
+      clickGetStartedButton(button, reason);
     }
 
-    attempts += 1;
-    if (attempts >= MAX_ATTEMPTS) {
-      return;
-    }
     pollTimeoutId = setTimeout(tick, POLL_MS);
   };
 

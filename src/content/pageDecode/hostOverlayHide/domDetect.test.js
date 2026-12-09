@@ -13,6 +13,7 @@ import {
 } from './domDetect.js';
 import {
   TEMPLATE_ID_ASTER_PNL,
+  TEMPLATE_ID_ASTER_30D_PNL,
   TEMPLATE_ID_DREAMINA,
   TEMPLATE_ID_HAILUO_CREATION,
 } from './templateIds.js';
@@ -207,6 +208,10 @@ describe('hostOverlayHide domDetect', () => {
     );
     assert.equal(
       isHostOverlayVisiblyPresent(TEMPLATE_ID_ASTER_PNL, asterDoc),
+      true
+    );
+    assert.equal(
+      isHostOverlayVisiblyPresent(TEMPLATE_ID_ASTER_30D_PNL, asterDoc),
       true
     );
     assert.equal(isHostOverlayVisiblyPresent('other-template', hailuoDoc), false);

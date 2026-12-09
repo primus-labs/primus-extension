@@ -281,4 +281,61 @@ describe('invited flow phase machine', () => {
     assert.equal(isAsterInvitedFlowCompleted(state), true);
     assert.equal(state.asterInvitedFlow.isRecentlyRegistered, false);
   });
+
+  it('adopts bind captured before awaitAgentBind and navigates', async () => {
+    const state = { activeTemplate: ACTIVE, dataSourcePageTabId: 1 };
+    resetAsterInvitedFlow(state);
+    await onAsterGetStartedClicked(state, navigateNoop);
+    let navigated = false;
+    const fetchOpts = {
+      async fetchRequestData({ url }) {
+        if (String(url).includes('invited/check')) {
+          return { data: { data: false } };
+        }
+        if (String(url).includes('get-register-info')) {
+          return { data: { data: { isRecentlyRegistered: true } } };
+        }
+        return { data: { success: true } };
+      },
+    };
+    const navigateFn = async () => {
+      navigated = true;
+    };
+    await onAsterInvitedCheckObserved(
+      state,
+      {
+        url: INVITED_URL,
+        method: 'POST',
+        captured: { headers: { cookie: 'x' } },
+      },
+      navigateFn,
+      fetchOpts
+    );
+    await onAsterAgentBindObserved(
+      state,
+      {
+        url: BIND_URL,
+        method: 'POST',
+        captured: { headers: { cookie: 'x' }, body: { agentCode: 'x' } },
+      },
+      navigateFn,
+      fetchOpts
+    );
+    assert.equal(state.asterInvitedFlow.agentBindPendingCtx != null, true);
+    assert.equal(isAsterInvitedFlowCompleted(state), false);
+
+    await onAsterGetRegisterInfoObserved(
+      state,
+      {
+        url: REGISTER_INFO_URL,
+        method: 'GET',
+        captured: { headers: { cookie: 'x' } },
+      },
+      navigateFn,
+      fetchOpts
+    );
+    assert.equal(navigated, true);
+    assert.equal(isAsterInvitedFlowCompleted(state), true);
+    assert.equal(state.asterInvitedFlow.agentBindCompleted, true);
+  });
 });

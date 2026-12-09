@@ -22,7 +22,11 @@ export {
 
 export {
   findGetStartedSubmitButton,
+  getAsterTemplateBaseUrlPageKey,
+  isAsterGetStartedWatchPage,
   labelIncludesGetStarted,
+  shouldAutoClickGetStarted,
+  toAsterWatchPageKey,
 } from './getStartedButton.js';
 
 export {

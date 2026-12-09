@@ -1,5 +1,6 @@
 import {
   TEMPLATE_ID_ASTER_PNL,
+  TEMPLATE_ID_ASTER_30D_PNL,
   TEMPLATE_ID_DREAMINA,
   TEMPLATE_ID_HAILUO_CREATION,
 } from './templateIds.js';
@@ -202,7 +203,10 @@ export function isHostOverlayVisiblyPresent(templateId, doc) {
   if (templateId === TEMPLATE_ID_DREAMINA) {
     return hasVisibleDreaminaModalDiv(doc);
   }
-  if (templateId === TEMPLATE_ID_ASTER_PNL) {
+  if (
+    templateId === TEMPLATE_ID_ASTER_PNL ||
+    templateId === TEMPLATE_ID_ASTER_30D_PNL
+  ) {
     return hasVisibleAsterConnectFlowModal(doc);
   }
   return false;
