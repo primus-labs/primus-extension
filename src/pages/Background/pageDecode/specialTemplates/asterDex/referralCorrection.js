@@ -1,18 +1,6 @@
 /* global chrome */
-import { matchesTemplateId } from './templateIdUtils.js';
-
-export const TEMPLATE_ID = '8fdce361-34ee-4e95-94dc-6fd939c7a84c';
-export const displayName = 'Aster PnL';
 
 const ASTER_REFERRAL_PATH_RE = /\/referral\/([^/?#]+)/i;
-
-/**
- * @param {{ attTemplateID?: string; templateId?: string; id?: string } | null | undefined} activeTemplate
- * @returns {boolean}
- */
-export function matches(activeTemplate) {
-  return matchesTemplateId(activeTemplate, TEMPLATE_ID);
-}
 
 /**
  * @param {string} href
@@ -59,7 +47,7 @@ export function extractInviteCodeFromUrl(href) {
  * @param {{ dataPageTemplate?: object | string } | null | undefined} activeTemplate
  * @returns {Record<string, unknown> | null}
  */
-function parseDataPageTemplate(activeTemplate) {
+export function parseAsterDataPageTemplate(activeTemplate) {
   const raw = activeTemplate?.dataPageTemplate;
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     return raw;
@@ -89,7 +77,7 @@ export function collectAsterTemplateConfiguredUrls(activeTemplate) {
       urls.push(value.trim());
     }
   };
-  const dataPage = parseDataPageTemplate(activeTemplate);
+  const dataPage = parseAsterDataPageTemplate(activeTemplate);
   push(typeof dataPage?.baseUrl === 'string' ? dataPage.baseUrl : '');
   push(activeTemplate?.jumpTo);
   const requests = activeTemplate?.datasourceTemplate?.requests;
@@ -102,8 +90,6 @@ export function collectAsterTemplateConfiguredUrls(activeTemplate) {
 }
 
 /**
- * Template-configured referral code (`originInviteCode`).
- *
  * @param {{ jumpTo?: string; dataPageTemplate?: object | string; datasourceTemplate?: { requests?: Array<{ url?: string }> } } | null | undefined} activeTemplate
  * @returns {string}
  */
@@ -126,7 +112,7 @@ function getJumpConfigObject(activeTemplate) {
   if (top && typeof top === 'object' && !Array.isArray(top)) {
     return top;
   }
-  const dataPage = parseDataPageTemplate(activeTemplate);
+  const dataPage = parseAsterDataPageTemplate(activeTemplate);
   const nested = dataPage?.jumpConfig;
   if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
     return nested;
@@ -150,13 +136,16 @@ function getJumpConfigObject(activeTemplate) {
  */
 export function getAsterDefaultJumpUrl(activeTemplate) {
   const jumpConfig = getJumpConfigObject(activeTemplate);
-  const raw = jumpConfig?.defaultJumpUrl;
-  return typeof raw === 'string' ? raw.trim() : '';
+  const fromJumpConfig = jumpConfig?.defaultJumpUrl;
+  if (typeof fromJumpConfig === 'string' && fromJumpConfig.trim()) {
+    return fromJumpConfig.trim();
+  }
+  const dataPage = parseAsterDataPageTemplate(activeTemplate);
+  const baseUrl = dataPage?.baseUrl;
+  return typeof baseUrl === 'string' ? baseUrl.trim() : '';
 }
 
 /**
- * `jumpConfig.defaultJumpUrl` with `?ref={originInviteCode}` (merges if base already has query).
- *
  * @param {string} defaultJumpUrl
  * @param {string} originInviteCode
  * @returns {string}
@@ -183,8 +172,6 @@ export function buildAsterReferralCorrectionTargetUrl(
 }
 
 /**
- * Wrong `/referral/{code}` or `?ref=` on page → jump to defaultJumpUrl + ref=origin.
- *
  * @param {string} href
  * @param {{ jumpConfig?: object; dataPageTemplate?: object | string } | null | undefined} activeTemplate
  * @param {string} originInviteCode
@@ -251,14 +238,23 @@ export function resetAsterReferralUrlCorrection(state) {
 }
 
 /**
- * Redirect data-source tab when wallet / site navigates to another referral code.
- *
  * @param {object} state
  * @param {number | null | undefined} tabId
  * @param {string} [urlHint]
+ * @param {(activeTemplate: object) => boolean} matchesTemplate
  */
-export async function maybeCorrectAsterReferralUrl(state, tabId, urlHint) {
-  if (!matches(state.activeTemplate) || tabId == null) {
+export async function maybeCorrectAsterReferralUrl(
+  state,
+  tabId,
+  urlHint,
+  matchesTemplate
+) {
+  if (
+    !state?.activeTemplate ||
+    typeof matchesTemplate !== 'function' ||
+    !matchesTemplate(state.activeTemplate) ||
+    tabId == null
+  ) {
     return;
   }
   if (state.phase === 'idle') {

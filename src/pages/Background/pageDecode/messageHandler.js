@@ -47,8 +47,18 @@ import {
 } from './specialTemplates/specialTemplatePnlHyperliquid.js';
 import {
   matches as matchesAsterPnlTemplate,
-  maybeCorrectAsterReferralUrl,
-} from './specialTemplates/specialTemplateAsterPnl.js';
+  maybeCorrectAsterReferralUrl as maybeCorrectAsterPnlReferralUrl,
+} from './specialTemplates/asterDex/index.js';
+import {
+  matches as matchesAster30dPnlTemplate,
+  maybeCorrectAsterReferralUrl as maybeCorrectAster30dReferralUrl,
+  isAsterInvitedAwaitGetStarted,
+  isAsterInvitedFlowCompleted,
+  notifyAsterInvitedGetStartedWait,
+  onAsterGetStartedClicked,
+  enforceAsterPortfolioProDestination,
+  navigateDataSourceTabToPortfolioPro,
+} from './specialTemplates/aster30dPnlInvited/index.js';
 import {
   matches as matchesPolymarketPnlTemplate,
   onPolymarketLoginFormSeen,
@@ -253,7 +263,13 @@ export async function pageDecodeMsgListener(
         );
       }
       if (matchesAsterPnlTemplate(state.activeTemplate)) {
-        await maybeCorrectAsterReferralUrl(
+        await maybeCorrectAsterPnlReferralUrl(
+          state,
+          state.dataSourcePageTabId
+        );
+      }
+      if (matchesAster30dPnlTemplate(state.activeTemplate)) {
+        await maybeCorrectAster30dReferralUrl(
           state,
           state.dataSourcePageTabId
         );
@@ -313,9 +329,26 @@ export async function pageDecodeMsgListener(
           changeInfo.url &&
           matchesAsterPnlTemplate(state.activeTemplate)
         ) {
-          maybeCorrectAsterReferralUrl(state, tabId, changeInfo.url).catch(
+          maybeCorrectAsterPnlReferralUrl(state, tabId, changeInfo.url).catch(
             (e) => {
               console.warn('asterPnl: referral URL correction on update', e);
+            }
+          );
+        }
+        if (
+          changeInfo.url &&
+          matchesAster30dPnlTemplate(state.activeTemplate)
+        ) {
+          void enforceAsterPortfolioProDestination(
+            state,
+            tabId,
+            changeInfo.url
+          ).catch((e) => {
+            console.warn('aster30dPnl: portfolio/pro enforcement failed', e);
+          });
+          maybeCorrectAster30dReferralUrl(state, tabId, changeInfo.url).catch(
+            (e) => {
+              console.warn('aster30dPnl: referral URL correction on update', e);
             }
           );
         }
@@ -332,6 +365,9 @@ export async function pageDecodeMsgListener(
             isHyperliquidJoinPageUrl(state.activeTemplate.jumpTo ?? '')
           ) {
             await notifyHyperliquidJoinEarlyReferralBind(state);
+          }
+          if (matchesAster30dPnlTemplate(state.activeTemplate)) {
+            await notifyAsterInvitedGetStartedWait(state);
           }
           if (state.phase !== PAGE_DECODE_PHASES.ATTESTING) {
             await checkWebRequestIsReady();
@@ -367,6 +403,9 @@ export async function pageDecodeMsgListener(
         isHyperliquidJoinPageUrl(state.activeTemplate.jumpTo ?? '')
       ) {
         await notifyHyperliquidJoinEarlyReferralBind(state);
+      }
+      if (matchesAster30dPnlTemplate(state.activeTemplate)) {
+        await notifyAsterInvitedGetStartedWait(state);
       }
     }
 
@@ -437,6 +476,16 @@ export async function pageDecodeMsgListener(
         hyperliquidJoinEarlyReferralBind:
           matchesHyperliquidPnlTemplate(state.activeTemplate) &&
           isHyperliquidJoinPageUrl(state.activeTemplate.jumpTo ?? ''),
+        asterInvitedAwaitGetStarted: matchesAster30dPnlTemplate(
+          state.activeTemplate
+        )
+          ? isAsterInvitedAwaitGetStarted(state)
+          : false,
+        asterInvitedFlowCompleted: matchesAster30dPnlTemplate(
+          state.activeTemplate
+        )
+          ? isAsterInvitedFlowCompleted(state)
+          : false,
       });
       if (state.isReadyRequest && !state.pageDecodeReadyUiNotified) {
         void notifyPageDecodeReadyUi(state);
@@ -455,6 +504,14 @@ export async function pageDecodeMsgListener(
         navigateDataSourceTabToPortfolio(state.dataSourcePageTabId)
       );
       respond({ ok: true });
+      return;
+    }
+
+    if (name === 'asterGetStartedClicked') {
+      await onAsterGetStartedClicked(state, () =>
+        navigateDataSourceTabToPortfolioPro(state.dataSourcePageTabId)
+      );
+      respond({ ok: true, flowPhase: state.asterInvitedFlow?.phase });
       return;
     }
 

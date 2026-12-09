@@ -6,7 +6,8 @@
 import { sanitizeRequestHeaders } from '../utils/utils.js';
 import { resetPolymarketProfileGate } from './specialTemplates/specialTemplatePnlPolymarket.js';
 import { resetHyperliquidJoinFlow } from './specialTemplates/specialTemplatePnlHyperliquid.js';
-import { resetAsterReferralUrlCorrection } from './specialTemplates/specialTemplateAsterPnl.js';
+import { resetAsterReferralUrlCorrection } from './specialTemplates/asterDex/index.js';
+import { resetAsterInvitedFlow } from './specialTemplates/aster30dPnlInvited/index.js';
 import { resetHailuoCreationEmptyFeedsMode } from './specialTemplates/hailuoCreationEmptyFeeds';
 import { resetCapcutCreationEmptyEntriesMode } from './specialTemplates/capcutCreationEmptyEntries';
 import { resetPageDecodeSlotAttempts } from './attestationEventReportExt.js';
@@ -210,6 +211,7 @@ export function createPageDecodeState() {
     resetPolymarketProfileGate(state);
     resetHyperliquidJoinFlow(state);
     resetAsterReferralUrlCorrection(state);
+    resetAsterInvitedFlow(state);
     resetHailuoCreationEmptyFeedsMode(state);
     resetCapcutCreationEmptyEntriesMode(state);
     resetPageDecodeSlotAttempts();

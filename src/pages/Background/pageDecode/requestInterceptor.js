@@ -103,6 +103,22 @@ import {
   shouldSkipHyperliquidAttestationInfoReplay,
 } from './specialTemplates/specialTemplatePnlHyperliquid.js';
 import {
+  matches as matchesAster30dPnlTemplate,
+  shouldDeferAsterInvitedWebRequestReady,
+  isInvitedCheckPost,
+  isAgentBindPost,
+  isGetRegisterInfoGet,
+  navigateDataSourceTabToPortfolioPro,
+  onAsterInvitedCheckObserved,
+  onAsterGetRegisterInfoObserved,
+  onAsterAgentBindObserved,
+  shouldTrackAsterInviteApis,
+} from './specialTemplates/aster30dPnlInvited/index.js';
+import {
+  logAster30dPnl,
+  summarizeAsterInvitedFlow,
+} from './specialTemplates/aster30dPnlInvited/debugLog.js';
+import {
   matches as matchesLinkedInNomadTemplate,
   logLinkedInNomad,
   summarizeLinkedInNomadCapture,
@@ -229,7 +245,10 @@ function isFetchedResponseForRequestWithTemplateFallback(
 export async function checkSDKTargetRequest(requestId, templateRequestUrl) {
   const pageDecodeState = getPageDecodeState();
   const { state, storeInRequestsMap } = pageDecodeState;
-  if (shouldDeferHyperliquidPortfolioValidation(state)) {
+  if (
+    shouldDeferHyperliquidPortfolioValidation(state) ||
+    shouldDeferAsterInvitedWebRequestReady(state)
+  ) {
     return;
   }
   const { requestsMap } = state;
@@ -1051,6 +1070,9 @@ export async function finalizeWebRequestReady(state) {
   if (state.startHandled || state.phase === PAGE_DECODE_PHASES.ATTESTING) {
     return;
   }
+  if (shouldDeferAsterInvitedWebRequestReady(state)) {
+    return;
+  }
   state.isReadyRequest = true;
   state.phase = PAGE_DECODE_PHASES.READY;
   if (!state.readyNotified) {
@@ -1098,6 +1120,9 @@ export async function checkWebRequestIsReady() {
   const { state } = pageDecodeState;
   if (state.startHandled || state.phase === PAGE_DECODE_PHASES.ATTESTING) {
     return state.isReadyRequest;
+  }
+  if (shouldDeferAsterInvitedWebRequestReady(state)) {
+    return false;
   }
   if (state.isReadyRequest && state.phase === PAGE_DECODE_PHASES.READY) {
     return true;
@@ -1279,6 +1304,71 @@ export function setupWebRequestListener() {
       );
     }
 
+    if (matchesAster30dPnlTemplate(state.activeTemplate)) {
+      const isAsterInviteApi =
+        isInvitedCheckPost(method, currRequestUrl) ||
+        isAgentBindPost(method, currRequestUrl) ||
+        isGetRegisterInfoGet(method, currRequestUrl);
+      if (isAsterInviteApi) {
+        const apiKind = isInvitedCheckPost(method, currRequestUrl)
+          ? 'invitedCheck'
+          : isGetRegisterInfoGet(method, currRequestUrl)
+            ? 'getRegisterInfo'
+            : 'agentBind';
+        logAster30dPnl('webRequestCaptured', {
+          apiKind,
+          url: currRequestUrl,
+          tabId: details.tabId,
+          dataSourceTabId: state.dataSourcePageTabId,
+          tracking: shouldTrackAsterInviteApis(state),
+          flow: summarizeAsterInvitedFlow(state),
+        });
+        storeInRequestsMap(requestId, {
+          headers: formatHeader,
+          method,
+          url: currRequestUrl,
+          requestId,
+        });
+        const mergedAsterCapture = state.requestsMap[requestId];
+        const navigateToPortfolioPro = () =>
+          navigateDataSourceTabToPortfolioPro(state.dataSourcePageTabId);
+        const asterCtx = {
+          url: currRequestUrl,
+          method,
+          requestId,
+          captured: mergedAsterCapture,
+          body: mergedAsterCapture?.body,
+        };
+        const fetchOpts = {
+          fetchRequestData: fetchRequestDataForTemplateValidation,
+        };
+        if (isInvitedCheckPost(method, currRequestUrl)) {
+          await onAsterInvitedCheckObserved(
+            state,
+            asterCtx,
+            navigateToPortfolioPro,
+            fetchOpts
+          );
+        }
+        if (isGetRegisterInfoGet(method, currRequestUrl)) {
+          await onAsterGetRegisterInfoObserved(
+            state,
+            asterCtx,
+            navigateToPortfolioPro,
+            fetchOpts
+          );
+        }
+        if (isAgentBindPost(method, currRequestUrl)) {
+          await onAsterAgentBindObserved(
+            state,
+            asterCtx,
+            navigateToPortfolioPro,
+            fetchOpts
+          );
+        }
+      }
+    }
+
     const template = getActiveDatasourceTemplate(state, 'onBeforeSendHeadersFn');
     if (!template) return;
     const { requests } = template;
@@ -1354,7 +1444,10 @@ export function setupWebRequestListener() {
       storeInRequestsMap(requestId, newCapturedInfo);
       await markFirstConfiguredRequestCapturedIfNeeded();
       await trySendSecondRequestWithFirstHeaders();
-      if (!shouldDeferHyperliquidPortfolioValidation(state)) {
+      if (
+        !shouldDeferHyperliquidPortfolioValidation(state) &&
+        !shouldDeferAsterInvitedWebRequestReady(state)
+      ) {
         await checkSDKTargetRequest(requestId, templateRequestUrl);
       }
       debouncedCheckWebRequestIsReady();
@@ -1479,6 +1572,20 @@ export function setupWebRequestListener() {
           body: parsedBody,
         });
       }
+    }
+
+    if (
+      matchesAster30dPnlTemplate(state.activeTemplate) &&
+      (isInvitedCheckPost(method || 'POST', currRequestUrl) ||
+        isAgentBindPost(method || 'POST', currRequestUrl)) &&
+      parsedBody != null
+    ) {
+      storeInRequestsMap(requestId, {
+        url: currRequestUrl,
+        requestId,
+        method: method || 'POST',
+        body: parsedBody,
+      });
     }
 
     const hailuoIdentityFallback = shouldCaptureHailuoIdentityLookupRequest(

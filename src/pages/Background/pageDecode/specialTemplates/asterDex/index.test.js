@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { JSON_PATH_EVALUATION_KEY } from '../../padoZKAttestationJSSDK/buildAggregateSubcondition.js';
+import { JSON_PATH_EVALUATION_KEY } from '../../../padoZKAttestationJSSDK/buildAggregateSubcondition.js';
 import {
   matches,
   TEMPLATE_ID,
@@ -9,8 +9,8 @@ import {
   needsAsterReferralUrlCorrection,
   extractInviteCodeFromUrl,
   buildAsterReferralCorrectionTargetUrl,
-} from './specialTemplateAsterPnl.js';
-import { tryPatchFormatResponseJsonPathsForTemplate } from './templateJsonPathHooks.js';
+} from './index.js';
+import { tryPatchFormatResponseJsonPathsForTemplate } from '../templateJsonPathHooks.js';
 
 const CHART_URL =
   'https://www.asterdex.com/bapi/futures/v1/private/campaign/portfolio/overview/v2/line/chart';

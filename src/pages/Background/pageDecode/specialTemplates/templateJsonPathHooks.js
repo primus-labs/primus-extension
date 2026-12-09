@@ -1,4 +1,5 @@
-import * as asterPnl from './specialTemplateAsterPnl.js';
+import * as asterPnl from './asterDex/index.js';
+import * as aster30dPnl from './aster30dPnlInvited/index.js';
 import * as cursorDashboard from './specialTemplateCursorDashboard.js';
 import {
   getJsonPathEvaluationOptionsForTemplate as getPnlJsonPathOptions,
@@ -15,7 +16,9 @@ function shouldPatchFormatResponseJsonPathsForTemplateFieldTruncate(
   activeTemplate
 ) {
   return (
-    cursorDashboard.matches(activeTemplate) || asterPnl.matches(activeTemplate)
+    cursorDashboard.matches(activeTemplate) ||
+    asterPnl.matches(activeTemplate) ||
+    aster30dPnl.matches(activeTemplate)
   );
 }
 
@@ -74,4 +77,4 @@ export function tryPatchFormatResponseJsonPathsForTemplate(
 }
 
 export { TEMPLATE_ID as TEMPLATE_ID_CURSOR_DASHBOARD } from './specialTemplateCursorDashboard.js';
-export { TEMPLATE_ID as TEMPLATE_ID_ASTER_PNL } from './specialTemplateAsterPnl.js';
+export { TEMPLATE_ID as TEMPLATE_ID_ASTER_PNL } from './asterDex/index.js';

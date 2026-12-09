@@ -42,6 +42,10 @@ import {
   stopHyperliquidJoinReferralWait,
 } from './hyperliquidJoinReferralWait';
 import {
+  startAsterInvitedGetStartedWait,
+  stopAsterInvitedGetStartedWait,
+} from './asterInvitedGetStartedWait';
+import {
   matchesHostOverlayHideTemplate,
   startHostOverlayHidePoll,
   stopHostOverlayHidePoll,
@@ -50,6 +54,10 @@ import {
   matches as matchesHyperliquidPnlTemplate,
   isHyperliquidJoinPageUrl,
 } from '@/pages/Background/pageDecode/specialTemplates/specialTemplatePnlHyperliquid.js';
+import {
+  matches as matchesAster30dPnlTemplate,
+  isAsterPortfolioProUrl,
+} from '@/pages/Background/pageDecode/specialTemplates/aster30dPnlInvited/index.js';
 let activeRequest = null;
 /** Discord invite: hide verification card until first configured request is captured. */
 let deferredModalPending = false;
@@ -370,6 +378,61 @@ function syncPolymarketLoginFormPoll(response, templateParams) {
   stopPolymarketLoginFormPoll();
 }
 
+function mergeAsterInvitedUiFields(source, templateParams) {
+  if (!templateParams || !matchesAster30dPnlTemplate(templateParams)) {
+    return;
+  }
+  if (source?.asterInvitedAwaitGetStarted != null) {
+    templateParams.asterInvitedAwaitGetStarted =
+      source.asterInvitedAwaitGetStarted === true;
+  }
+  if (source?.asterInvitedFlowCompleted != null) {
+    templateParams.asterInvitedFlowCompleted =
+      source.asterInvitedFlowCompleted === true;
+  }
+}
+
+function shouldHidePageDecodeForAster30dInvited(href) {
+  if (!activeRequest || !matchesAster30dPnlTemplate(activeRequest)) {
+    return false;
+  }
+  if (activeRequest.asterInvitedFlowCompleted !== true) {
+    return true;
+  }
+  return !isAsterPortfolioProUrl(href);
+}
+
+function syncAsterInvitedGetStartedWait(response, templateParams) {
+  mergeAsterInvitedUiFields(response, templateParams);
+  if (
+    response?.isReady ||
+    response?.phase === 'attesting' ||
+    response?.resultSnapshot
+  ) {
+    stopAsterInvitedGetStartedWait();
+    return;
+  }
+  if (!templateParams || !matchesAster30dPnlTemplate(templateParams)) {
+    stopAsterInvitedGetStartedWait();
+    return;
+  }
+  if (
+    templateParams.asterInvitedFlowCompleted === true ||
+    response?.asterInvitedFlowCompleted === true
+  ) {
+    stopAsterInvitedGetStartedWait();
+    return;
+  }
+  if (
+    response?.asterInvitedAwaitGetStarted === true ||
+    templateParams.asterInvitedAwaitGetStarted === true
+  ) {
+    startAsterInvitedGetStartedWait(templateParams);
+    return;
+  }
+  stopAsterInvitedGetStartedWait();
+}
+
 function syncHyperliquidJoinReferralWait(response, templateParams) {
   if (
     response?.isReady ||
@@ -502,7 +565,8 @@ function renderPageDecodeCardIfAllowedInner() {
   if (
     isDisabledPath() ||
     DISABLED_HYPERLIQUID_JOIN_URL_REGEX.test(window.location.href.toLowerCase()) ||
-    DISABLED_FOMO_REFERRAL_URL_REGEX.test(window.location.href.toLowerCase())
+    DISABLED_FOMO_REFERRAL_URL_REGEX.test(window.location.href.toLowerCase()) ||
+    shouldHidePageDecodeForAster30dInvited(window.location.href)
   ) {
     hidePageDecodeUi();
     return;
@@ -656,6 +720,7 @@ function applyInitCompletedAppend(response) {
     mergePolymarketGateUiFields(response);
     syncPolymarketLoginFormPoll(response, activeRequest);
     syncHyperliquidJoinReferralWait(response, activeRequest);
+    syncAsterInvitedGetStartedWait(response, activeRequest);
     syncHostOverlayHidePoll(activeRequest);
     if (!response.isReady && response.phase !== 'attesting') {
       tryGithubRepositoriesShowMoreClick(activeRequest);
@@ -693,6 +758,7 @@ function applyInitCompletedAppend(response) {
     response.polymarketGateAwaitingProfile ?? false;
   activeRequest.polymarketHideDataVerificationModal =
     response.polymarketHideDataVerificationModal ?? false;
+  mergeAsterInvitedUiFields(response, activeRequest);
   activeRequest.hostOverlayHideModal = false;
   delete activeRequest.PADOSERVERURL;
   delete activeRequest.padoExtensionVersion;
@@ -700,6 +766,7 @@ function applyInitCompletedAppend(response) {
   tryGithubRepositoriesShowMoreClick(activeRequest);
   syncPolymarketLoginFormPoll(response, activeRequest);
   syncHyperliquidJoinReferralWait(response, activeRequest);
+  syncAsterInvitedGetStartedWait(response, activeRequest);
   syncHostOverlayHidePoll(activeRequest);
 
   deferredModalPending = shouldDeferModalForAppend(response, activeRequest);
@@ -764,6 +831,13 @@ chrome.runtime.onMessage.addListener((message) => {
   if (message.name === 'hyperliquidJoinReferralWait') {
     if (!activeRequest) return;
     syncHyperliquidJoinReferralWait(message, activeRequest);
+    return;
+  }
+
+  if (message.name === 'asterInvitedGetStartedWait') {
+    if (!activeRequest) return;
+    syncAsterInvitedGetStartedWait(message, activeRequest);
+    scheduleRenderPageDecodeCardIfAllowed();
     return;
   }
 

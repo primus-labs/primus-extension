@@ -38,3 +38,7 @@ export const DISABLED_HYPERLIQUID_JOIN_URL_REGEX =
 /** Fomo referral landing (?r=code or /r/code): hide modal only; attestation still runs. */
 export const DISABLED_FOMO_REFERRAL_URL_REGEX =
   /^https:\/\/(?:www\.)?fomo\.family(?:\/r\/[^/?#]+(?:[?#]|\/|$)|\/?\?(?:[^#&]*&)*r=[^&#]+(?:[&#]|$))/i;
+
+/** Aster 30d invited: trade setup landing (hide modal until invite flow completes on portfolio). */
+export const DISABLED_ASTER_INVITED_TRADE_SETUP_URL_REGEX =
+  /^https:\/\/(?:www\.)?asterdex\.com\/en\/trade\/pro\//i;

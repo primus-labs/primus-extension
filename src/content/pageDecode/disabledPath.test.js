@@ -7,6 +7,7 @@ import {
   DISABLED_X_MFA_URL_REGEX,
   DISABLED_HYPERLIQUID_JOIN_URL_REGEX,
   DISABLED_FOMO_REFERRAL_URL_REGEX,
+  DISABLED_ASTER_INVITED_TRADE_SETUP_URL_REGEX,
 } from './disabledUrlRegex.js';
 
 function isMfaDisabledHref(href) {
@@ -133,6 +134,26 @@ describe('Fomo referral modal hidden URLs', () => {
     );
     assert.equal(
       DISABLED_FOMO_REFERRAL_URL_REGEX.test('https://fomo.family/'),
+      false
+    );
+  });
+});
+
+describe('Aster invited trade setup modal hidden URLs', () => {
+  it('hides modal on trade/pro setup URL', () => {
+    assert.equal(
+      DISABLED_ASTER_INVITED_TRADE_SETUP_URL_REGEX.test(
+        'https://www.asterdex.com/en/trade/pro/futures/BTCUSDT?ref=101ab1'
+      ),
+      true
+    );
+  });
+
+  it('does not hide portfolio pro', () => {
+    assert.equal(
+      DISABLED_ASTER_INVITED_TRADE_SETUP_URL_REGEX.test(
+        'https://www.asterdex.com/en/portfolio/pro'
+      ),
       false
     );
   });
