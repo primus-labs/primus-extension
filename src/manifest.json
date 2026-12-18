@@ -51,9 +51,18 @@
     },
     {
       "matches": [
-        "https://twitter.com/intent/follow?screen_name=*",
-        "https://x.com/intent/follow?screen_name=*",
-        "https://x.com/intent/retweet?tweet_id=*"
+        "https://x.com/*",
+        "https://twitter.com/*"
+      ],
+      "include_globs": [
+        "https://x.com/intent/follow*",
+        "https://twitter.com/intent/follow*",
+        "https://x.com/intent/retweet*",
+        "https://twitter.com/intent/retweet*",
+        "https://x.com/*_intent=follow*",
+        "https://twitter.com/*_intent=follow*",
+        "https://x.com/*_intent=retweet*",
+        "https://twitter.com/*_intent=retweet*"
       ],
       "js": ["xPage.bundle.js"]
     },

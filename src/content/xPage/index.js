@@ -1,45 +1,50 @@
-const xEventMap = {
-  '/intent/retweet': {
-    searchParamKey: 'tweet_id',
-    eventName: 'repost',
-  },
-  '/intent/follow': {
-    searchParamKey: 'screen_name',
-    eventName: 'follow',
-  },
-};
 const pageMsgType = 'xPage';
 
-const bindings = [
-  {
-    selector: "[data-testid='confirmationSheetConfirm']",
-    handler: confirmHandler,
-  },
-  {
-    selector: "[data-testid='confirmationSheetCancel']",
-    handler: cancelHandler,
-  },
-];
+const OLD_CONFIRM = "[data-testid='confirmationSheetConfirm']";
+const OLD_CANCEL = "[data-testid='confirmationSheetCancel']";
+const NEW_FOOTER = '[data-slot="xds-modal-footer"]';
+const NEW_BUTTON = 'button[data-slot="xds-button"]';
 
 function getCurrentXEventContext() {
-  const currentUrl = window.location.href;
-  const url = new URL(currentUrl);
-  const pathname = url.pathname;
-  const searchParams = url.searchParams;
-  if (!Object.prototype.hasOwnProperty.call(xEventMap, pathname)) {
-    return null;
+  const url = new URL(window.location.href);
+  const pathname = url.pathname.replace(/\/+$/, '') || '/';
+  const intent = url.searchParams.get('_intent');
+  const pathParts = pathname.split('/').filter(Boolean);
+
+  const isFollow =
+    pathname === '/intent/follow' || intent === 'follow';
+  if (isFollow) {
+    const screenName =
+      url.searchParams.get('screen_name') ||
+      (pathParts[0] && pathParts[0] !== 'intent' ? pathParts[0] : null);
+    return {
+      eventName: 'follow',
+      searchParamKey: 'screen_name',
+      specificParamValue: screenName,
+    };
   }
-  const { searchParamKey, eventName } = xEventMap[pathname];
-  return {
-    eventName,
-    searchParamKey,
-    specificParamValue: searchParams.get(searchParamKey),
-  };
+
+  const statusMatch = pathname.match(/\/status\/(\d+)/);
+  const isRepost =
+    pathname === '/intent/retweet' ||
+    intent === 'retweet' ||
+    intent === 'repost';
+  if (isRepost) {
+    const tweetId =
+      url.searchParams.get('tweet_id') || (statusMatch ? statusMatch[1] : null);
+    return {
+      eventName: 'repost',
+      searchParamKey: 'tweet_id',
+      specificParamValue: tweetId,
+    };
+  }
+
+  return null;
 }
 
 function sendXPageResult(result) {
   const context = getCurrentXEventContext();
-  if (!context) {
+  if (!context || !context.specificParamValue) {
     return;
   }
   const { eventName, searchParamKey, specificParamValue } = context;
@@ -53,29 +58,56 @@ function sendXPageResult(result) {
   });
 }
 
-function confirmHandler() {
-  sendXPageResult(true);
-}
-
-function cancelHandler() {
-  sendXPageResult(false);
-}
-
-function bindIfExists(selector, handler) {
-  const el = document.querySelector(selector);
-  if (el && !el.dataset.bound) {
-    el.dataset.bound = 'true';
-    el.addEventListener('click', handler);
+function resolveClickAction(event) {
+  const node =
+    event.target instanceof Element
+      ? event.target
+      : event.target && event.target.parentElement;
+  if (!node) {
+    return null;
   }
-}
 
-function tryBindAll() {
-  for (const { selector, handler } of bindings) {
-    bindIfExists(selector, handler);
+  if (node.closest(OLD_CONFIRM)) {
+    return 'confirm';
   }
+  if (node.closest(OLD_CANCEL)) {
+    return 'cancel';
+  }
+
+  const footer = node.closest(NEW_FOOTER);
+  if (!footer) {
+    return null;
+  }
+  const button = node.closest(NEW_BUTTON);
+  if (!button || !footer.contains(button)) {
+    return null;
+  }
+
+  const buttons = Array.from(footer.querySelectorAll(NEW_BUTTON));
+  const index = buttons.indexOf(button);
+  const className = button.getAttribute('class') || '';
+
+  if (className.includes('bg-btn-primary') || index === 0) {
+    return 'confirm';
+  }
+  if (className.includes('bg-btn-secondary') || index === 1) {
+    return 'cancel';
+  }
+  return null;
 }
 
-tryBindAll();
-
-const observer = new MutationObserver(tryBindAll);
-observer.observe(document.body, { childList: true, subtree: true });
+document.addEventListener(
+  'click',
+  (event) => {
+    if (!getCurrentXEventContext()) {
+      return;
+    }
+    const action = resolveClickAction(event);
+    if (action === 'confirm') {
+      sendXPageResult(true);
+    } else if (action === 'cancel') {
+      sendXPageResult(false);
+    }
+  },
+  true
+);
